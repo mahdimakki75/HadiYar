@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">هادی‌یار</string>
+    <string name="download_saved_toast">فایل با موفقیت در پوشه Downloads ذخیره شد: %1$s</string>
+    <string name="download_failed_toast">خطا در ذخیره فایل</string>
+    <string name="no_dialer_toast">برنامه تماس یافت نشد</string>
+    <string name="no_file_picker_toast">برنامه‌ای برای انتخاب فایل یافت نشد</string>
+</resources>
