@@ -1,14 +1,17 @@
 package com.example
 
 import androidx.test.core.app.ApplicationProvider
+import com.example.ai.FirebaseAiService
 import com.example.ai.GeminiModelOption
 import com.example.ai.GeminiPrecisionOption
 import com.example.backup.CloudBackupRepository
 import com.example.webview.WebViewSupport
 import com.google.firebase.ai.type.ThinkingLevel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -63,6 +66,44 @@ class CloudBackupAndAiTest {
       ThinkingLevel.HIGH,
       GeminiPrecisionOption.HIGH.resolveThinkingLevel(GeminiModelOption.HYDROGEN),
     )
+  }
+
+  @Test
+  fun geminiFailoverChain_includesAlternateFreeModelsForEveryPrimary() {
+    assertEquals(
+      listOf(GeminiModelOption.HYDROGEN, GeminiModelOption.FLASH_LITE, GeminiModelOption.FLASH),
+      FirebaseAiService.failoverChainFor(GeminiModelOption.HYDROGEN),
+    )
+    assertEquals(
+      listOf(GeminiModelOption.FLASH_LITE, GeminiModelOption.FLASH, GeminiModelOption.HYDROGEN),
+      FirebaseAiService.failoverChainFor(GeminiModelOption.FLASH_LITE),
+    )
+    assertEquals(
+      listOf(GeminiModelOption.FLASH, GeminiModelOption.FLASH_LITE, GeminiModelOption.HYDROGEN),
+      FirebaseAiService.failoverChainFor(GeminiModelOption.FLASH),
+    )
+    assertEquals(
+      listOf(
+        GeminiModelOption.ARGON,
+        GeminiModelOption.HYDROGEN,
+        GeminiModelOption.FLASH_LITE,
+        GeminiModelOption.FLASH,
+      ),
+      FirebaseAiService.failoverChainFor(GeminiModelOption.ARGON),
+    )
+  }
+
+  @Test
+  fun geminiTransientErrorDetection_failsOverOnHighDemandAndBlocksNonRetryable403() {
+    val highDemandMsg =
+      "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+    assertTrue(FirebaseAiService.isTransientErrorMessage(highDemandMsg))
+    assertTrue(FirebaseAiService.isTransientErrorMessage("HTTP 503 Service Unavailable"))
+    assertTrue(FirebaseAiService.isTransientErrorMessage("HTTP 429 RESOURCE_EXHAUSTED"))
+
+    assertFalse(FirebaseAiService.isTransientErrorMessage("HTTP 403 App Check token invalid"))
+    assertFalse(FirebaseAiService.isTransientErrorMessage("HTTP 400 Invalid Argument"))
+    assertTrue(FirebaseAiService.isNonRetryableMessage("PERMISSION_DENIED: App Check failed"))
   }
 
   @Test
