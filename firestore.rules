@@ -1,0 +1,120 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBackupMeta(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             data.revision is int && data.revision >= 1 &&
+             data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 50 &&
+             data.totalBytes is int && data.totalBytes >= 0 && data.totalBytes <= 25000000 &&
+             data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 10000 &&
+             data.sessionCount is int && data.sessionCount >= 0 && data.sessionCount <= 10000 &&
+             data.activityCount is int && data.activityCount >= 0 && data.activityCount <= 5000 &&
+             data.payloadHash is string && data.payloadHash.size() >= 1 && data.payloadHash.size() <= 128 &&
+             data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBackupChunk(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.revision is int && data.revision >= 1 &&
+             data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 50 &&
+             data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 50 &&
+             data.chunkData is string && data.chunkData.size() >= 1 && data.chunkData.size() <= 450000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/backup_meta/{metaId} {
+      allow get: if isOwner(userId) && isValidId(metaId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(metaId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'revision', 'chunkCount', 'totalBytes',
+                         'studentCount', 'sessionCount', 'activityCount',
+                         'payloadHash', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'revision', 'chunkCount', 'totalBytes',
+                         'studentCount', 'sessionCount', 'activityCount',
+                         'payloadHash', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBackupMeta(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(metaId) &&
+                       isValidBackupMeta(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'revision', 'chunkCount', 'totalBytes',
+                         'studentCount', 'sessionCount', 'activityCount',
+                         'payloadHash', 'clientUpdatedAtMs', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(metaId);
+    }
+
+    match /users/{userId}/backup_chunks/{chunkId} {
+      allow get: if isOwner(userId) && isValidId(chunkId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(chunkId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'revision', 'chunkIndex', 'chunkCount',
+                         'chunkData', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'revision', 'chunkIndex', 'chunkCount',
+                         'chunkData', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBackupChunk(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(chunkId) &&
+                       isValidBackupChunk(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'revision', 'chunkIndex', 'chunkCount', 'chunkData', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(chunkId);
+    }
+  }
+}

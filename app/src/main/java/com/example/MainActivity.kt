@@ -3,7 +3,12 @@ package com.example
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -46,7 +51,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.ai.FirebaseAiService
+import com.example.auth.GoogleSignInHelper
+import com.example.backup.BackupStatusSnapshot
+import com.example.backup.BackupSyncCoordinator
+import com.example.backup.BackupSyncState
+import com.example.backup.CloudBackupRepository
+import com.example.firebase.configureAppCheck
 import com.example.webview.WebViewSupport
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
@@ -55,6 +77,32 @@ class MainActivity : ComponentActivity() {
   private var pendingLegacySaveBytes: ByteArray? = null
   private var pendingLegacySaveName: String? = null
   private var onThemeUpdated: ((Boolean) -> Unit)? = null
+  private var networkCallbackRegistered = false
+  private var authListener: FirebaseAuth.AuthStateListener? = null
+
+  private val cloudBackupRepository by lazy { CloudBackupRepository(applicationContext) }
+
+  private val networkCallback =
+    object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) {
+        BackupSyncCoordinator.flushPendingIfConnected(applicationContext)
+        pushCloudStatusToWebView()
+      }
+
+      override fun onLost(network: Network) {
+        BackupSyncCoordinator.refreshStatus(applicationContext)
+        pushCloudStatusToWebView()
+      }
+
+      override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+        if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+          BackupSyncCoordinator.flushPendingIfConnected(applicationContext)
+        } else {
+          BackupSyncCoordinator.refreshStatus(applicationContext)
+        }
+        pushCloudStatusToWebView()
+      }
+    }
 
   private val imagePickerLauncher =
     registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -105,6 +153,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    configureAppCheck(this, intent)
 
     val lightBgArgb = Color(0xFFF8FAFC).toArgb()
     val darkBgArgb = Color(0xFF000000).toArgb()
@@ -113,6 +162,9 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = SystemBarStyle.light(lightBgArgb, lightBgArgb),
       navigationBarStyle = SystemBarStyle.light(lightBgArgb, lightBgArgb),
     )
+
+    BackupSyncCoordinator.refreshStatus(applicationContext)
+    registerCloudObservers()
 
     setContent {
       val systemDark = isSystemInDarkTheme()
@@ -178,8 +230,136 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun registerCloudObservers() {
+    val auth = Firebase.auth
+    val listener =
+      FirebaseAuth.AuthStateListener {
+        BackupSyncCoordinator.refreshStatus(applicationContext)
+        pushCloudStatusToWebView()
+      }
+    authListener = listener
+    auth.addAuthStateListener(listener)
+
+    lifecycleScope.launch {
+      repeatOnLifecycle(Lifecycle.State.STARTED) {
+        BackupSyncCoordinator.status.collect { snapshot ->
+          pushCloudStatusToWebView(snapshot)
+        }
+      }
+    }
+
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    if (cm != null && !networkCallbackRegistered) {
+      val request =
+        NetworkRequest.Builder()
+          .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+          .build()
+      try {
+        cm.registerNetworkCallback(request, networkCallback)
+        networkCallbackRegistered = true
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    BackupSyncCoordinator.flushPendingIfConnected(applicationContext)
+    pushCloudStatusToWebView()
+  }
+
+  private fun buildCloudStatusJson(
+    statusSnapshot: BackupStatusSnapshot = BackupSyncCoordinator.status.value,
+  ): String {
+    val user = Firebase.auth.currentUser
+    val online = BackupSyncCoordinator.isInternetConnected(applicationContext)
+    val hasPending = cloudBackupRepository.hasPendingBackupFor(user?.uid)
+    val lastSyncMs =
+      if (statusSnapshot.lastSyncMs > 0L) {
+        statusSnapshot.lastSyncMs
+      } else {
+        cloudBackupRepository.getLastSyncSuccessMs(user?.uid)
+      }
+
+    val effectiveState =
+      when {
+        user == null -> BackupSyncState.SIGNED_OUT
+        statusSnapshot.state == BackupSyncState.SYNCING -> BackupSyncState.SYNCING
+        hasPending && !online -> BackupSyncState.WAITING_FOR_INTERNET
+        statusSnapshot.state == BackupSyncState.ERROR -> BackupSyncState.ERROR
+        else -> BackupSyncState.IDLE_SYNCED
+      }
+
+    return JSONObject()
+      .apply {
+        put("signedIn", user != null)
+        put("uid", user?.uid ?: "")
+        put("email", user?.email ?: "")
+        put("displayName", user?.displayName ?: "")
+        put("online", online)
+        put("hasPending", hasPending)
+        put("lastSyncMs", lastSyncMs)
+        put("state", effectiveState.name)
+        put("errorMessage", statusSnapshot.errorMessage ?: "")
+      }
+      .toString()
+  }
+
+  private fun pushCloudStatusToWebView(
+    snapshot: BackupStatusSnapshot = BackupSyncCoordinator.status.value,
+    shouldSyncOnNewAuth: Boolean = false,
+  ) {
+    val json = buildCloudStatusJson(snapshot)
+    runOnUiThread {
+      webViewRef?.evaluateJavascript(
+        "window.__onCloudAuthUpdated && window.__onCloudAuthUpdated($json, $shouldSyncOnNewAuth);",
+        null,
+      )
+    }
+  }
+
+  private fun pushCloudRestoreToWebView(
+    payloadJson: String,
+    email: String,
+    revision: Long,
+    studentCount: Int,
+    sessionCount: Int,
+    activityCount: Int,
+    isAutoLoginRestore: Boolean,
+  ) {
+    val metaJson =
+      JSONObject()
+        .apply {
+          put("email", email)
+          put("revision", revision)
+          put("studentCount", studentCount)
+          put("sessionCount", sessionCount)
+          put("activityCount", activityCount)
+          put("isAutoLoginRestore", isAutoLoginRestore)
+        }
+        .toString()
+    val quotedPayload = JSONObject.quote(payloadJson)
+    runOnUiThread {
+      webViewRef?.evaluateJavascript(
+        "window.__onCloudBackupRestored && window.__onCloudBackupRestored($quotedPayload, $metaJson);",
+        null,
+      )
+    }
+  }
+
+  private fun pushCloudErrorToWebView(title: String, message: String) {
+    val quotedTitle = JSONObject.quote(title)
+    val quotedMsg = JSONObject.quote(message)
+    runOnUiThread {
+      webViewRef?.evaluateJavascript(
+        "window.__onCloudBackupError && window.__onCloudBackupError($quotedTitle, $quotedMsg);",
+        null,
+      )
+    }
+  }
+
   @SuppressLint("SetJavaScriptEnabled")
-  private fun createConfiguredWebView(context: android.content.Context): WebView {
+  private fun createConfiguredWebView(context: Context): WebView {
     return WebView(context).apply {
       layoutParams =
         ViewGroup.LayoutParams(
@@ -222,6 +402,198 @@ class MainActivity : ComponentActivity() {
         "AndroidBridge",
       )
 
+      addJavascriptInterface(
+        object {
+          @JavascriptInterface
+          fun getCloudStatusJson(): String = buildCloudStatusJson()
+
+          @JavascriptInterface
+          fun signInWithGoogle() {
+            lifecycleScope.launch {
+              val signInResult = GoogleSignInHelper.signInInteractive(this@MainActivity)
+              signInResult.fold(
+                onSuccess = {
+                  BackupSyncCoordinator.refreshStatus(applicationContext)
+                  pushCloudStatusToWebView(shouldSyncOnNewAuth = false)
+
+                  val downloadResult = cloudBackupRepository.downloadLatestBackupForCurrentUser()
+                  downloadResult.fold(
+                    onSuccess = { downloaded ->
+                      if (downloaded != null) {
+                        pushCloudRestoreToWebView(
+                          payloadJson = downloaded.payloadJson,
+                          email = downloaded.email,
+                          revision = downloaded.revision,
+                          studentCount = downloaded.studentCount,
+                          sessionCount = downloaded.sessionCount,
+                          activityCount = downloaded.activityCount,
+                          isAutoLoginRestore = true,
+                        )
+                        BackupSyncCoordinator.notifySynced(downloaded.serverUpdatedAtMs)
+                      } else {
+                        pushCloudStatusToWebView(shouldSyncOnNewAuth = true)
+                      }
+                    },
+                    onFailure = { err ->
+                      pushCloudErrorToWebView(
+                        "خطا در دریافت بکاپ جیمیل",
+                        err.localizedMessage ?: "برقراری ارتباط با فضای ابری ناموفق بود.",
+                      )
+                      pushCloudStatusToWebView(shouldSyncOnNewAuth = false)
+                    },
+                  )
+                },
+                onFailure = { err ->
+                  if (err !is GetCredentialCancellationException) {
+                    pushCloudErrorToWebView(
+                      "خطا در ورود با جیمیل",
+                      err.localizedMessage ?: "ورود به حساب گوگل انجام نشد.",
+                    )
+                  }
+                  pushCloudStatusToWebView()
+                },
+              )
+            }
+          }
+
+          @JavascriptInterface
+          fun signOutGoogle() {
+            lifecycleScope.launch {
+              BackupSyncCoordinator.cancelPendingWork(applicationContext)
+              cloudBackupRepository.clearPendingSnapshot()
+              GoogleSignInHelper.signOut(applicationContext)
+              BackupSyncCoordinator.refreshStatus(applicationContext)
+              pushCloudStatusToWebView()
+            }
+          }
+
+          @JavascriptInterface
+          fun queueBackupSnapshot(
+            payloadJson: String,
+            studentCount: Int,
+            sessionCount: Int,
+            activityCount: Int,
+            clientUpdatedAtMs: Long,
+          ) {
+            BackupSyncCoordinator.queueAndTriggerBackup(
+              context = applicationContext,
+              payloadJson = payloadJson,
+              studentCount = studentCount,
+              sessionCount = sessionCount,
+              activityCount = activityCount,
+              clientUpdatedAtMs = clientUpdatedAtMs,
+              immediate = false,
+            )
+          }
+
+          @JavascriptInterface
+          fun backupNow(
+            payloadJson: String,
+            studentCount: Int,
+            sessionCount: Int,
+            activityCount: Int,
+            clientUpdatedAtMs: Long,
+          ) {
+            if (Firebase.auth.currentUser == null) {
+              pushCloudErrorToWebView("نیاز به ورود", "ابتدا با اکانت جیمیل خود وارد شوید.")
+              return
+            }
+            BackupSyncCoordinator.queueAndTriggerBackup(
+              context = applicationContext,
+              payloadJson = payloadJson,
+              studentCount = studentCount,
+              sessionCount = sessionCount,
+              activityCount = activityCount,
+              clientUpdatedAtMs = clientUpdatedAtMs,
+              immediate = true,
+            )
+          }
+
+          @JavascriptInterface
+          fun restoreFromCloud() {
+            val user = Firebase.auth.currentUser
+            if (user == null) {
+              pushCloudErrorToWebView("نیاز به ورود", "ابتدا با اکانت جیمیل خود وارد شوید.")
+              return
+            }
+            lifecycleScope.launch {
+              val res = cloudBackupRepository.downloadLatestBackupForCurrentUser()
+              res.fold(
+                onSuccess = { downloaded ->
+                  if (downloaded == null) {
+                    pushCloudErrorToWebView(
+                      "بکاپ یافت نشد",
+                      "هنوز بکاپی روی این اکانت جیمیل (${user.email ?: ""}) ذخیره نشده است.",
+                    )
+                  } else {
+                    pushCloudRestoreToWebView(
+                      payloadJson = downloaded.payloadJson,
+                      email = downloaded.email,
+                      revision = downloaded.revision,
+                      studentCount = downloaded.studentCount,
+                      sessionCount = downloaded.sessionCount,
+                      activityCount = downloaded.activityCount,
+                      isAutoLoginRestore = false,
+                    )
+                    BackupSyncCoordinator.notifySynced(downloaded.serverUpdatedAtMs)
+                  }
+                },
+                onFailure = { err ->
+                  pushCloudErrorToWebView(
+                    "خطا در بازیابی ابری",
+                    err.localizedMessage ?: "دریافت بکاپ از جیمیل ناموفق بود.",
+                  )
+                },
+              )
+            }
+          }
+        },
+        "AndroidCloudBridge",
+      )
+
+      addJavascriptInterface(
+        object {
+          @JavascriptInterface
+          fun generateContentAsync(
+            requestId: String,
+            modelId: String,
+            precisionId: String,
+            payloadJsonOrPrompt: String,
+          ) {
+            lifecycleScope.launch {
+              val result =
+                try {
+                  FirebaseAiService.generateContent(
+                    modelId = modelId,
+                    precisionId = precisionId,
+                    payloadJsonOrPrompt = payloadJsonOrPrompt,
+                  )
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (e: Exception) {
+                  Result.failure(e)
+                }
+
+              val success = result.isSuccess
+              val textOrError =
+                result.getOrElse { err ->
+                  err.localizedMessage ?: "خطا در ارتباط با سرویس هوش مصنوعی جمنای"
+                }
+
+              val reqLiteral = JSONObject.quote(requestId)
+              val payloadLiteral = JSONObject.quote(textOrError)
+              runOnUiThread {
+                webViewRef?.evaluateJavascript(
+                  "window.__onAndroidAiResponse && window.__onAndroidAiResponse($reqLiteral, $success, $payloadLiteral);",
+                  null,
+                )
+              }
+            }
+          }
+        },
+        "AndroidAiBridge",
+      )
+
       webViewClient =
         object : WebViewClient() {
           override fun shouldInterceptRequest(
@@ -230,14 +602,9 @@ class MainActivity : ComponentActivity() {
           ): WebResourceResponse? {
             val url = request?.url ?: return super.shouldInterceptRequest(view, request)
             if (url.host == WebViewSupport.LOCAL_APP_HOST) {
-              val assetPath = url.path?.removePrefix("/assets/")?.trimStart('/') ?: ""
-              if (assetPath == "index.html") {
-                return try {
-                  val stream = context.assets.open("index.html")
-                  WebResourceResponse("text/html", "UTF-8", stream)
-                } catch (_: Exception) {
-                  super.shouldInterceptRequest(view, request)
-                }
+              val assetResponse = WebViewSupport.openLocalAssetResponse(context, url.path)
+              if (assetResponse != null) {
+                return assetResponse
               }
             }
             return super.shouldInterceptRequest(view, request)
@@ -275,6 +642,8 @@ class MainActivity : ComponentActivity() {
           override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
             view?.evaluateJavascript(WebViewSupport.THEME_OBSERVER_JS, null)
+            pushCloudStatusToWebView()
+            BackupSyncCoordinator.flushPendingIfConnected(applicationContext)
           }
         }
 
@@ -425,6 +794,16 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    authListener?.let { Firebase.auth.removeAuthStateListener(it) }
+    authListener = null
+    if (networkCallbackRegistered) {
+      val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+      try {
+        cm?.unregisterNetworkCallback(networkCallback)
+      } catch (_: Exception) {
+      }
+      networkCallbackRegistered = false
+    }
     webViewRef?.apply {
       stopLoading()
       destroy()

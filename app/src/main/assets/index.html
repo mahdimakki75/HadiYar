@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>مدیریت جامع تشکیلات فرهنگی</title>
     
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="./vendor/tailwindcss.js"></script>
+    <link href="./vendor/vazirmatn/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
     
-    <!-- External Scripts for DatePicker, Charts, Crypto, and Real-Time MQTT -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/persian-datepicker@1.2.0/dist/css/persian-datepicker.min.css">
-    <script src="https://unpkg.com/persian-date@1.1.0/dist/persian-date.min.js"></script>
-    <script src="https://unpkg.com/persian-datepicker@1.2.0/dist/js/persian-datepicker.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <!-- Bundled Offline Scripts for DatePicker, Charts, Crypto, and Real-Time MQTT -->
+    <script src="./vendor/jquery-3.7.1.min.js"></script>
+    <link rel="stylesheet" href="./vendor/persian-datepicker.min.css">
+    <script src="./vendor/persian-date.min.js"></script>
+    <script src="./vendor/persian-datepicker.min.js"></script>
+    <script src="./vendor/chart.umd.min.js"></script>
+    <script src="./vendor/crypto-js.min.js"></script>
+    <script src="./vendor/mqtt.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -88,6 +88,10 @@
                 <p class="text-2xl text-ios-blue font-black">امام هادی علیه‌السلام</p>
             </div>
             <button onclick="login()" class="w-full bg-gradient-to-r from-ios-blue to-blue-500 hover:from-blue-600 hover:to-blue-400 text-white py-4 rounded-xl font-bold text-xl shadow-lg active:scale-95 transition-transform">ورود به پنل</button>
+            <button onclick="login(); setTimeout(() => signInCloudGoogle(), 350);" class="w-full mt-3 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform">
+                <i class="fa-brands fa-google text-red-500"></i>
+                <span>ورود / بازیابی اطلاعات با اکانت جیمیل</span>
+            </button>
         </div>
     </div>
 
@@ -128,6 +132,17 @@
                             <i class="fa-solid fa-rotate text-gray-400 mr-auto ml-1"></i>
                         </div>
                         <button onclick="openSyncModal()" class="bg-white dark:bg-ios-cardDark p-2 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-500 transition-colors"><i class="fa-solid fa-gear"></i></button>
+                    </div>
+                    <!-- Gmail Cloud Backup Status Bar -->
+                    <div class="w-full mt-1.5 flex items-center justify-between gap-2">
+                        <button type="button" id="cloudStatusBarBtn" onclick="openSyncModal()" class="w-full flex items-center justify-between gap-2 bg-white dark:bg-ios-cardDark px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-gray-600 dark:text-gray-300 shadow-sm border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                            <span class="flex items-center gap-1.5 min-w-0">
+                                <span id="cloud_dot" class="inline-flex rounded-full h-2.5 w-2.5 bg-gray-400 flex-shrink-0"></span>
+                                <i class="fa-brands fa-google text-red-500 flex-shrink-0"></i>
+                                <span id="cloud_bar_text" class="truncate">بکاپ جیمیل: متصل نیست</span>
+                            </span>
+                            <span id="cloud_bar_action" class="text-ios-blue flex-shrink-0">تنظیم</span>
+                        </button>
                     </div>
                 </div>
                 
@@ -591,12 +606,41 @@
                     <div><h2 class="text-2xl font-bold">هوش مصنوعی</h2></div>
                 </div>
                 <div class="mb-6 bg-white dark:bg-ios-cardDark p-5 rounded-2xl shadow-sm flex flex-col gap-6">
-                    <div class="w-full bg-purple-50 dark:bg-purple-900/20 p-4 rounded-xl">
-                        <label class="block text-sm font-bold mb-2 text-purple-700 dark:text-purple-300">کلید دسترسی (API Key)</label>
-                        <div class="flex gap-2">
-                            <input type="password" id="geminiApiKey" placeholder="کلید Gemini خود را وارد کنید..." class="w-full p-3 rounded-xl border-none text-sm dir-ltr dark:bg-gray-800">
-                            <button onclick="saveApiKey()" class="bg-purple-600 text-white px-6 rounded-xl font-bold text-sm whitespace-nowrap">ذخیره</button>
+                    <div class="w-full bg-purple-50 dark:bg-purple-900/20 p-4 rounded-2xl border border-purple-100 dark:border-purple-800/40">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex h-2.5 w-2.5 rounded-full bg-green-500"></span>
+                                <span class="text-sm font-black text-purple-800 dark:text-purple-200">متصل به جمنای به صورت پیش‌فرض</span>
+                            </div>
+                            <span class="text-[11px] font-bold text-purple-600 dark:text-purple-300 bg-white/80 dark:bg-gray-800/80 px-2.5 py-1 rounded-lg">بدون نیاز به وارد کردن API Key</span>
                         </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label for="geminiModelSelect" class="block text-xs font-bold mb-1.5 text-purple-700 dark:text-purple-300">مدل جمنای</label>
+                                <select id="geminiModelSelect" onchange="saveGeminiSettings()" class="w-full p-3 rounded-xl bg-white dark:bg-gray-800 border border-purple-100 dark:border-gray-700 text-sm font-bold outline-none focus:ring-2 focus:ring-purple-400">
+                                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (پیشنهادی و هوشمند)</option>
+                                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (سریع و سبک)</option>
+                                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (متعادل)</option>
+                                    <option value="gemini-4-argon">Gemini 4 Argon (فوق پیشرفته)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="geminiPrecisionSelect" class="block text-xs font-bold mb-1.5 text-purple-700 dark:text-purple-300">میزان دقت و عمق بررسی</label>
+                                <select id="geminiPrecisionSelect" onchange="saveGeminiSettings()" class="w-full p-3 rounded-xl bg-white dark:bg-gray-800 border border-purple-100 dark:border-gray-700 text-sm font-bold outline-none focus:ring-2 focus:ring-purple-400">
+                                    <option value="fast">سریع (پاسخ فوری)</option>
+                                    <option value="standard">متعادل (پیش‌فرض)</option>
+                                    <option value="medium">دقیق (تحلیل عمیق‌تر)</option>
+                                    <option value="high">حداکثر دقت و استدلال</option>
+                                </select>
+                            </div>
+                        </div>
+                        <details class="mt-3">
+                            <summary class="text-[11px] font-bold text-gray-500 dark:text-gray-400 cursor-pointer select-none">تنظیمات اختیاری: استفاده از کلید شخصی API (در صورت نیاز)</summary>
+                            <div class="flex gap-2 mt-2">
+                                <input type="password" id="geminiApiKey" placeholder="در صورت خالی بودن، از جمنای پیش‌فرض برنامه استفاده می‌شود..." class="w-full p-2.5 rounded-xl border-none text-xs dir-ltr bg-white dark:bg-gray-800">
+                                <button onclick="saveApiKey()" class="bg-purple-600 text-white px-4 rounded-xl font-bold text-xs whitespace-nowrap">ذخیره</button>
+                            </div>
+                        </details>
                     </div>
 
                     <!-- کادر جستجو و استعلام هوشمند روی کل اعضای مجموعه -->
@@ -966,32 +1010,81 @@
         </div>
     </div>
 
-    <!-- NEW REAL-TIME SYNC MODAL -->
+    <!-- NEW REAL-TIME SYNC & GMAIL CLOUD BACKUP MODAL -->
     <div id="syncModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm hidden opacity-0 transition-opacity p-4">
-        <div class="bg-white dark:bg-ios-cardDark p-6 rounded-3xl shadow-xl w-full max-w-md">
+        <div class="bg-white dark:bg-ios-cardDark p-6 rounded-3xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-4 border-b dark:border-gray-700 pb-3">
-                <h3 class="text-lg font-black text-ios-blue flex items-center gap-2"><i class="fa-solid fa-cloud-bolt"></i> همگام‌سازی زنده</h3>
+                <h3 class="text-lg font-black text-ios-blue flex items-center gap-2"><i class="fa-solid fa-cloud-bolt"></i> بکاپ جیمیل و همگام‌سازی زنده</h3>
                 <button onclick="closeSyncModal()" class="bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-red-500 w-8 h-8 rounded-full flex items-center justify-center transition"><i class="fa-solid fa-times"></i></button>
             </div>
-            <p class="text-[11px] text-justify text-blue-800 bg-blue-50 p-4 rounded-2xl leading-relaxed font-bold border border-blue-100 mb-5">
-                <i class="fa-solid fa-wifi text-blue-500 ml-1"></i> این سیستم از تکنولوژی WebSockets استفاده می‌کند. تونل ارتباطی کاملاً باز است و تغییرات در لحظه (زیر ۱ ثانیه) بین گوشی‌ها منتقل می‌شوند!
-            </p>
-            <div class="space-y-4">
-                <div>
-                    <label class="block text-sm mb-1 font-bold text-gray-600 dark:text-gray-300">کد ارتباطی گروه *</label>
-                    <div class="flex gap-2">
-                        <input type="text" id="sync_id_input" placeholder="مثلاً: HADI-X5K9" class="w-full p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-sm dir-ltr font-black text-center outline-none focus:ring-2 focus:ring-ios-blue">
-                        <button type="button" onclick="generateSyncId()" class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 text-gray-800 dark:text-white px-4 rounded-xl text-xs font-bold whitespace-nowrap transition-colors active:scale-95"><i class="fa-solid fa-wand-magic-sparkles ml-1"></i> جدید</button>
+
+            <!-- Section 1: Gmail Account Cloud Backup & Auto Sync -->
+            <div class="mb-6 p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-blue-50 dark:from-emerald-950/30 dark:to-blue-950/30 border border-emerald-100 dark:border-emerald-800/40">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <h4 class="text-sm font-black text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                        <i class="fa-brands fa-google text-red-500"></i> بکاپ خودکار روی حساب جیمیل
+                    </h4>
+                    <span id="cloud_modal_badge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200">متصل نیست</span>
+                </div>
+                <p class="text-[11px] text-gray-600 dark:text-gray-300 font-bold leading-relaxed mb-3">
+                    با ورود به حساب جیمیل، تمام اعضا و حضور و غیاب‌ها به‌صورت خودکار روی اکانت شما بکاپ گرفته می‌شوند (در صورت نبود اینترنت، در پس‌زمینه منتظر اتصال مانده و بلافاصله آپلود می‌شوند) و روی هر گوشی دیگری با همین جیمیل بازیابی می‌شوند.
+                </p>
+
+                <div id="cloud_signed_out_box">
+                    <button type="button" onclick="signInCloudGoogle()" class="w-full bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-white border border-gray-200 dark:border-gray-700 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+                        <i class="fa-brands fa-google text-red-500 text-base"></i>
+                        <span>ورود با اکانت جیمیل</span>
+                    </button>
+                </div>
+
+                <div id="cloud_signed_in_box" class="hidden space-y-2.5">
+                    <div class="bg-white/90 dark:bg-gray-800/90 p-3 rounded-xl border border-emerald-100 dark:border-gray-700 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-[10px] font-bold text-gray-400">حساب جیمیل متصل:</div>
+                            <div id="cloud_user_email" class="text-xs font-black text-gray-800 dark:text-white dir-ltr text-left truncate"></div>
+                            <div id="cloud_last_sync_text" class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5"></div>
+                        </div>
+                        <i class="fa-solid fa-circle-check text-emerald-500 text-xl flex-shrink-0"></i>
                     </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="triggerCloudBackupNow()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> <span>بکاپ فوری الان</span>
+                        </button>
+                        <button type="button" onclick="triggerCloudRestoreNow()" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition">
+                            <i class="fa-solid fa-cloud-arrow-down"></i> <span>بازیابی از جیمیل</span>
+                        </button>
+                    </div>
+                    <button type="button" onclick="signOutCloudGoogle()" class="w-full bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-900/30 py-2 rounded-xl font-bold text-xs active:scale-95 transition">
+                        خروج از حساب جیمیل
+                    </button>
                 </div>
-                <div>
-                    <label class="block text-sm mb-1 font-bold text-gray-600 dark:text-gray-300">رمز عبور (قفل‌گذاری) *</label>
-                    <input type="password" id="sync_pass_input" placeholder="یک رمز قوی..." class="w-full p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-sm dir-ltr text-center font-bold outline-none focus:ring-2 focus:ring-ios-blue">
-                </div>
-                <div class="flex flex-col gap-3 mt-6 pt-4 border-t dark:border-gray-700">
-                    <button onclick="saveSyncSettings()" class="w-full bg-ios-blue hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold flex justify-center items-center gap-2 transition-colors shadow-md active:scale-95"><i class="fa-solid fa-satellite-dish text-lg"></i> اتصال و همگام‌سازی زنده</button>
-                    <button onclick="forcePullSync()" class="w-full bg-orange-50 text-orange-600 border border-orange-100 py-3 rounded-xl font-bold text-sm transition-colors active:scale-95"><i class="fa-solid fa-download ml-1"></i> دریافت مجدد از سرور</button>
-                    <button onclick="disableSync()" class="w-full bg-red-50 text-red-600 border border-red-100 py-3 rounded-xl font-bold text-sm transition-colors active:scale-95">قطع کامل اتصال ابری</button>
+            </div>
+
+            <!-- Section 2: Existing Live Sync (MQTT without needing Gmail) -->
+            <div class="pt-4 border-t dark:border-gray-700">
+                <h4 class="text-sm font-black text-ios-blue flex items-center gap-2 mb-2">
+                    <i class="fa-solid fa-satellite-dish"></i> همگام‌سازی زنده بین همکاران (بدون نیاز به جیمیل)
+                </h4>
+                <p class="text-[11px] text-justify text-blue-800 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-200 p-3.5 rounded-2xl leading-relaxed font-bold border border-blue-100 dark:border-blue-900/40 mb-4">
+                    <i class="fa-solid fa-wifi text-blue-500 ml-1"></i> این سیستم از WebSockets استفاده می‌کند تا بدون نیاز به اشتراک‌گذاری اکانت جیمیل، داده‌ها با کد گروه و رمز بین همکاران همگام بمانند.
+                </p>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm mb-1 font-bold text-gray-600 dark:text-gray-300">کد ارتباطی گروه *</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="sync_id_input" placeholder="مثلاً: HADI-X5K9" class="w-full p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-sm dir-ltr font-black text-center outline-none focus:ring-2 focus:ring-ios-blue">
+                            <button type="button" onclick="generateSyncId()" class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 text-gray-800 dark:text-white px-4 rounded-xl text-xs font-bold whitespace-nowrap transition-colors active:scale-95"><i class="fa-solid fa-wand-magic-sparkles ml-1"></i> جدید</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm mb-1 font-bold text-gray-600 dark:text-gray-300">رمز عبور (قفل‌گذاری) *</label>
+                        <input type="password" id="sync_pass_input" placeholder="یک رمز قوی..." class="w-full p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-sm dir-ltr text-center font-bold outline-none focus:ring-2 focus:ring-ios-blue">
+                    </div>
+                    <div class="flex flex-col gap-3 mt-4 pt-3 border-t dark:border-gray-700">
+                        <button onclick="saveSyncSettings()" class="w-full bg-ios-blue hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold flex justify-center items-center gap-2 transition-colors shadow-md active:scale-95"><i class="fa-solid fa-satellite-dish text-lg"></i> اتصال و همگام‌سازی زنده</button>
+                        <button onclick="forcePullSync()" class="w-full bg-orange-50 text-orange-600 border border-orange-100 py-3 rounded-xl font-bold text-sm transition-colors active:scale-95"><i class="fa-solid fa-download ml-1"></i> دریافت مجدد از سرور</button>
+                        <button onclick="disableSync()" class="w-full bg-red-50 text-red-600 border border-red-100 py-3 rounded-xl font-bold text-sm transition-colors active:scale-95">قطع کامل اتصال ابری</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1611,16 +1704,191 @@
             } catch(e) { console.error('Publish error', e); }
         }
 
-        function saveStudents(skipSync = false) { 
+        function buildCloudBackupEnvelope() {
+            const payloadObj = { students, attDb, app: "ImamHadi_V3", timestamp: Date.now() };
+            return {
+                payloadJson: JSON.stringify(payloadObj),
+                studentCount: Array.isArray(students) ? students.length : 0,
+                sessionCount: Array.isArray(attDb.sessions) ? attDb.sessions.length : 0,
+                activityCount: Array.isArray(attDb.activities) ? attDb.activities.length : 0,
+                updatedAtMs: Date.now()
+            };
+        }
+
+        function queueCloudBackupToAndroid(immediate = false) {
+            if (!window.AndroidCloudBridge) return;
+            try {
+                const env = buildCloudBackupEnvelope();
+                if (immediate) {
+                    window.AndroidCloudBridge.backupNow(env.payloadJson, env.studentCount, env.sessionCount, env.activityCount, env.updatedAtMs);
+                } else {
+                    window.AndroidCloudBridge.queueBackupSnapshot(env.payloadJson, env.studentCount, env.sessionCount, env.activityCount, env.updatedAtMs);
+                }
+            } catch (e) { console.error('Cloud backup queue error', e); }
+        }
+
+        function saveStudents(skipSync = false, skipCloud = false) { 
             localStorage.setItem('cultural_students_v2', JSON.stringify(students)); 
             updateDashboardStats(); populateAiStudentSelect(); 
             if(!skipSync) publishDataToMQTT(); 
+            if(!skipCloud) queueCloudBackupToAndroid(false);
         }
-        function saveAttDb(skipSync = false) { 
+        function saveAttDb(skipSync = false, skipCloud = false) { 
             localStorage.setItem('cultural_attendance_db_v1', JSON.stringify(attDb)); 
             updateDashboardStats(); 
             if(!skipSync) publishDataToMQTT(); 
+            if(!skipCloud) queueCloudBackupToAndroid(false);
         }
+
+        function formatPersianTime(ms) {
+            if (!ms || ms <= 0) return '';
+            try {
+                return new Date(ms).toLocaleString('fa-IR', { hour: '2-digit', minute: '2-digit', month: '2-digit', day: '2-digit' });
+            } catch (_) {
+                return '';
+            }
+        }
+
+        function refreshCloudUi(statusObj = null) {
+            let st = statusObj;
+            if (!st && window.AndroidCloudBridge && window.AndroidCloudBridge.getCloudStatusJson) {
+                try { st = JSON.parse(window.AndroidCloudBridge.getCloudStatusJson()); } catch (_) { st = null; }
+            }
+            if (!st) return;
+
+            const dot = document.getElementById('cloud_dot');
+            const barText = document.getElementById('cloud_bar_text');
+            const barAction = document.getElementById('cloud_bar_action');
+            const badge = document.getElementById('cloud_modal_badge');
+            const outBox = document.getElementById('cloud_signed_out_box');
+            const inBox = document.getElementById('cloud_signed_in_box');
+            const emailEl = document.getElementById('cloud_user_email');
+            const lastEl = document.getElementById('cloud_last_sync_text');
+
+            if (!st.signedIn) {
+                if (dot) dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-gray-400 flex-shrink-0';
+                if (barText) barText.innerText = 'بکاپ جیمیل: متصل نیست';
+                if (barAction) barAction.innerText = 'ورود';
+                if (badge) { badge.innerText = 'متصل نیست'; badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200'; }
+                if (outBox) outBox.classList.remove('hidden');
+                if (inBox) inBox.classList.add('hidden');
+                return;
+            }
+
+            if (outBox) outBox.classList.add('hidden');
+            if (inBox) inBox.classList.remove('hidden');
+            if (emailEl) emailEl.innerText = st.email || 'حساب گوگل متصل';
+
+            const timeLabel = formatPersianTime(st.lastSyncMs);
+            if (st.state === 'SYNCING') {
+                if (dot) dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-blue-500 animate-pulse flex-shrink-0';
+                if (barText) barText.innerText = `جیمیل: در حال بکاپ...`;
+                if (barAction) barAction.innerText = 'صبر کنید';
+                if (badge) { badge.innerText = 'در حال بکاپ...'; badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700'; }
+                if (lastEl) lastEl.innerText = 'در حال ذخیره در فضای ابری جیمیل...';
+            } else if (st.state === 'WAITING_FOR_INTERNET') {
+                if (dot) dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-amber-500 flex-shrink-0';
+                if (barText) barText.innerText = `در صف بکاپ (منتظر اینترنت)`;
+                if (barAction) barAction.innerText = 'صف خودکار';
+                if (badge) { badge.innerText = 'منتظر اینترنت'; badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800'; }
+                if (lastEl) lastEl.innerText = 'تغییرات ذخیره شدند و به محض اتصال اینترنت در پس‌زمینه آپلود می‌شوند.';
+            } else if (st.state === 'ERROR') {
+                if (dot) dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-red-500 flex-shrink-0';
+                if (barText) barText.innerText = `خطای بکاپ جیمیل`;
+                if (barAction) barAction.innerText = 'بررسی';
+                if (badge) { badge.innerText = 'خطا در بکاپ'; badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700'; }
+                if (lastEl) lastEl.innerText = st.errorMessage || 'خطا در ارسال بکاپ (دوباره تلاش خواهد شد)';
+            } else {
+                if (dot) dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 flex-shrink-0';
+                if (barText) barText.innerText = `بکاپ جیمیل: ${st.email ? st.email.split('@')[0] : 'متصل'}`;
+                if (barAction) barAction.innerText = 'به‌روز';
+                if (badge) { badge.innerText = 'بکاپ به‌روز'; badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700'; }
+                if (lastEl) lastEl.innerText = timeLabel ? `آخرین بکاپ موفق: ${timeLabel}` : 'حساب آماده بکاپ خودکار است.';
+            }
+        }
+
+        function signInCloudGoogle() {
+            if (!window.AndroidCloudBridge) {
+                showCustomAlert('عدم پشتیبانی', 'ورود با جیمیل فقط در نسخه اندروید برنامه فعال است.', 'warning');
+                return;
+            }
+            window.AndroidCloudBridge.signInWithGoogle();
+        }
+
+        function signOutCloudGoogle() {
+            if (window.AndroidCloudBridge) {
+                window.AndroidCloudBridge.signOutGoogle();
+            }
+        }
+
+        function triggerCloudBackupNow() {
+            if (!window.AndroidCloudBridge) return;
+            queueCloudBackupToAndroid(true);
+            showCustomAlert('بکاپ ابری', 'درخواست بکاپ روی حساب جیمیل ثبت شد.', 'success');
+        }
+
+        function triggerCloudRestoreNow() {
+            if (!window.AndroidCloudBridge) return;
+            window.AndroidCloudBridge.restoreFromCloud();
+        }
+
+        window.__onCloudAuthUpdated = function(statusObj, shouldSyncOnNewAuth) {
+            refreshCloudUi(statusObj);
+            if (shouldSyncOnNewAuth && statusObj && statusObj.signedIn) {
+                const hasLocalData = (students && students.length > 0) || (attDb.sessions && attDb.sessions.length > 0) || (attDb.activities && attDb.activities.length > 0);
+                if (hasLocalData) {
+                    queueCloudBackupToAndroid(true);
+                }
+            }
+        };
+
+        window.__onCloudBackupError = function(title, message) {
+            refreshCloudUi();
+            showCustomAlert(title || 'خطا', message || 'خطا در ارتباط با بکاپ جیمیل', 'error');
+        };
+
+        window.__onCloudBackupRestored = async function(payloadJson, meta) {
+            try {
+                const cloudData = JSON.parse(payloadJson);
+                const hasLocalData = (students && students.length > 0) || (attDb.sessions && attDb.sessions.length > 0) || (attDb.activities && attDb.activities.length > 0);
+                let shouldReplaceAll = false;
+
+                if (!hasLocalData) {
+                    shouldReplaceAll = true;
+                } else if (meta && !meta.isAutoLoginRestore) {
+                    const doMerge = await showCustomConfirm('بازیابی بکاپ جیمیل', 'اطلاعات جیمیل دریافت شد. با داده‌های فعلی گوشی ادغام شود (تأیید) یا جایگزین کامل شود (لغو)؟');
+                    shouldReplaceAll = !doMerge;
+                }
+
+                let pushMergedBack = false;
+                if (shouldReplaceAll) {
+                    students = cloudData.students || [];
+                    attDb = cloudData.attDb || { categories: [], sessions: [], attendance: {}, activities: [], scores: {}, scoresMeta: {} };
+                } else {
+                    const res = mergeSyncData(cloudData);
+                    students = res.mergedStudents;
+                    attDb = res.mergedAttDb;
+                    pushMergedBack = !!res.cloudUpdated;
+                }
+
+                saveStudents(false, !pushMergedBack);
+                saveAttDb(false, !pushMergedBack);
+                populateAiStudentSelect();
+                if (!document.getElementById('tab-studentList').classList.contains('hidden')) renderStudentList();
+                if (!document.getElementById('tab-attendance').classList.contains('hidden')) { renderAttCategories(); renderAttSessions(); }
+                if (!document.getElementById('tab-scores').classList.contains('hidden')) renderActivities();
+                if (currentStudentId) {
+                    if (!document.getElementById('tab-profile').classList.contains('hidden')) openProfile(currentStudentId, true);
+                    if (!document.getElementById('tab-sessionDetail').classList.contains('hidden')) attOpenSession(activeSessionId);
+                }
+
+                refreshCloudUi();
+                closeSyncModal();
+                showCustomAlert('بازیابی موفق', `اطلاعات حساب جیمیل (${(meta && meta.email) || ''}) با موفقیت بارگذاری شد.`, 'success');
+            } catch (e) {
+                showCustomAlert('خطا در بازیابی', 'فرمت اطلاعات دریافت‌شده از جیمیل قابل خواندن نیست.', 'error');
+            }
+        };
 
         function forcePullSync() {
             if(!syncBucketId) return;
@@ -1634,6 +1902,7 @@
         function openSyncModal() { 
             document.getElementById('sync_id_input').value = syncBucketId; 
             document.getElementById('sync_pass_input').value = syncPassword; 
+            refreshCloudUi();
             const modal = document.getElementById('syncModal'); 
             modal.classList.remove('hidden'); 
             setTimeout(() => modal.classList.remove('opacity-0'), 10); 
@@ -2057,7 +2326,12 @@
             updateDashboardStats(); 
             renderAttCategories();
             
-            const savedKey = localStorage.getItem('cultural_gemini_api_key'); if (savedKey) document.getElementById('geminiApiKey').value = savedKey;
+            const savedKey = localStorage.getItem('cultural_gemini_api_key'); if (savedKey && document.getElementById('geminiApiKey')) document.getElementById('geminiApiKey').value = savedKey;
+            const savedModel = localStorage.getItem('cultural_gemini_model') || 'gemini-4-hydrogen';
+            const savedPrecision = localStorage.getItem('cultural_gemini_precision') || 'standard';
+            const modelSel = document.getElementById('geminiModelSelect'); if (modelSel) modelSel.value = savedModel;
+            const precSel = document.getElementById('geminiPrecisionSelect'); if (precSel) precSel.value = savedPrecision;
+            refreshCloudUi();
             
             if(syncBucketId && syncPassword) { 
                 initMQTT();
@@ -2931,7 +3205,17 @@
             if(c) sel.value = c;
         }
         function openAiForCurrent() { switchTab('aiPanel'); document.getElementById('aiStudentSelect').value = currentStudentId; loadAiPanel(); }
-        function saveApiKey() { localStorage.setItem('cultural_gemini_api_key', document.getElementById('geminiApiKey').value.trim()); showCustomAlert('موفق', 'کلید ذخیره شد.', 'success'); }
+        function saveApiKey() {
+            const el = document.getElementById('geminiApiKey');
+            if (el) localStorage.setItem('cultural_gemini_api_key', el.value.trim());
+            showCustomAlert('موفق', 'کلید شخصی ذخیره شد (در صورت خالی گذاشتن، هوش مصنوعی پیش‌فرض فعال است).', 'success');
+        }
+        function saveGeminiSettings() {
+            const model = document.getElementById('geminiModelSelect')?.value || 'gemini-4-hydrogen';
+            const precision = document.getElementById('geminiPrecisionSelect')?.value || 'standard';
+            localStorage.setItem('cultural_gemini_model', model);
+            localStorage.setItem('cultural_gemini_precision', precision);
+        }
         
         function loadAiPanel() {
             const id = parseInt(document.getElementById('aiStudentSelect').value); const cont = document.getElementById('aiPanelContent');
@@ -3049,15 +3333,60 @@
             }
         }
 
-        // --- بررسی کل اعضا با هوش مصنوعی بر اساس خواسته کاربر ---
+        // --- بررسی کل اعضا و تحلیل با جمنای پیش‌فرض (Firebase AI Logic) ---
         let lastGlobalAiText = '';
+        const pendingAndroidAiRequests = {};
+        let androidAiReqCounter = 0;
+
+        window.__onAndroidAiResponse = function(requestId, success, textOrError) {
+            const entry = pendingAndroidAiRequests[requestId];
+            if (!entry) return;
+            delete pendingAndroidAiRequests[requestId];
+            if (success) {
+                entry.resolve(textOrError);
+            } else {
+                entry.reject(new Error(textOrError || 'خطا در دریافت پاسخ از جمنای'));
+            }
+        };
+
+        function getSelectedGeminiConfig() {
+            const modelId = document.getElementById('geminiModelSelect')?.value || localStorage.getItem('cultural_gemini_model') || 'gemini-4-hydrogen';
+            const precisionId = document.getElementById('geminiPrecisionSelect')?.value || localStorage.getItem('cultural_gemini_precision') || 'standard';
+            return { modelId, precisionId };
+        }
+
+        async function callGeminiUnified(promptOrTurns) {
+            const { modelId, precisionId } = getSelectedGeminiConfig();
+            const customKey = (document.getElementById('geminiApiKey')?.value || localStorage.getItem('cultural_gemini_api_key') || '').trim();
+
+            if (!customKey && window.AndroidAiBridge && window.AndroidAiBridge.generateContentAsync) {
+                const payload = typeof promptOrTurns === 'string' ? promptOrTurns : JSON.stringify(promptOrTurns);
+                return await new Promise((resolve, reject) => {
+                    const reqId = `ai_${++androidAiReqCounter}_${Date.now()}`;
+                    pendingAndroidAiRequests[reqId] = { resolve, reject };
+                    window.AndroidAiBridge.generateContentAsync(reqId, modelId, precisionId, payload);
+                });
+            }
+
+            if (!customKey) {
+                throw new Error('سرویس داخلی هوش مصنوعی در دسترس نیست. در محیط وب می‌توانید کلید API اختیاری وارد کنید.');
+            }
+
+            const contents = typeof promptOrTurns === 'string'
+                ? [{ parts: [{ text: promptOrTurns }] }]
+                : promptOrTurns.map(t => ({ role: t.role === 'model' ? 'model' : 'user', parts: [{ text: t.text }] }));
+
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(customKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents })
+            });
+            const data = await resp.json();
+            if (data.error) throw new Error(data.error.message || 'خطای API');
+            return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        }
 
         async function runGlobalMemberSearchAI() {
-            const apiKey = document.getElementById('geminiApiKey').value.trim();
-            if (!apiKey) {
-                showCustomAlert('خطا', 'لطفاً ابتدا کلید API هوش مصنوعی را در کادر بالا وارد و ذخیره کنید.', 'error');
-                return;
-            }
             const userQuery = document.getElementById('aiGlobalQueryInput').value.trim();
             if (!userQuery) {
                 showCustomAlert('توجه', 'لطفاً خواسته یا ویژگی‌های مورد نظرتان را در کادر بنویسید.', 'warning');
@@ -3112,14 +3441,7 @@
 ${allProfilesSummary}`;
 
             try {
-                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-                });
-                const data = await resp.json();
-                if (data.error) throw new Error(data.error.message || 'خطای API');
-                const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'پاسخی دریافت نشد.';
+                const reply = (await callGeminiUnified(prompt)) || 'پاسخی دریافت نشد.';
 
                 lastGlobalAiText = reply;
                 document.getElementById('ai_global_result_box').classList.remove('hidden');
@@ -3145,30 +3467,25 @@ ${allProfilesSummary}`;
         }
 
         async function runDeepAIAnalysis() {
-            const apiKey = document.getElementById('geminiApiKey').value.trim(); if(!apiKey) { showCustomAlert('خطا', 'کلید API را وارد کنید.', 'error'); return; }
             const s = students.find(x=>x.id===currentStudentId); if(!s) return;
             const btn = document.getElementById('btn_run_ai'); const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i> در حال پردازش...';
             const h = (s.history && s.history[s.history.length-1])||{}; const gi = getStudentGradeInfo(s); const notes = (s.mentorNotes||[]).map(n=>`${n.date}: ${n.text}`).join(' | ');
             const prompt = `تو دستیار هوشمند تربیتی، مشاور روانشناسی نوجوان و تحلیلگر تشکیلات فرهنگی هستی. اطلاعات عضو:\nنام: ${s.firstName} ${s.lName}, پایه: ${gi.title}, فرزند: ${h.onlyChild||'نامشخص'}, بسیج: ${s.isBasij}, علایق: ${(h.interests||[]).join('، ')} ${h.customInterest||''}, نتیجه آزمون: ${s.testResult?`${s.testResult.type} - ${s.testResult.roleTitle} (${s.testResult.mentorGuide})`:'نداده'}, یادداشت‌ها: ${notes||'ندارد'}.\nتحلیل جامعی شامل نقاط قوت، راهکارهای تعامل مربی، پیشنهاد نقش و کتاب یا فیلم مناسب ارائه بده.`;
             try {
-                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
-                const data = await resp.json(); if(data.error) throw new Error(data.error.message || 'خطای API');
-                const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'خطا در تحلیل';
+                const reply = (await callGeminiUnified(prompt)) || 'خطا در تحلیل';
                 s.aiAnalysis = reply; currentAiChatHistory = []; s.aiChatHistory = []; s.updatedAt = Date.now(); saveStudents();
                 document.getElementById('ai_analysis_result').classList.remove('hidden'); document.getElementById('ai_initial_analysis_container').classList.remove('hidden'); document.getElementById('ai_analysis_text').innerHTML = reply.replace(/\n/g,'<br>'); renderAiChatHistory();
             } catch(e) { showCustomAlert('خطا در ارتباط با هوش مصنوعی', e.message, 'error'); } finally { btn.disabled = false; btn.innerHTML = orig; }
         }
         async function sendAiFollowUp() {
-            const apiKey = document.getElementById('geminiApiKey').value.trim(); const inp = document.getElementById('ai_followup_input'); const q = inp.value.trim(); if(!apiKey || !q) return;
+            const inp = document.getElementById('ai_followup_input'); const q = inp.value.trim(); if(!q) return;
             const s = students.find(x=>x.id===currentStudentId); if(!s) return;
             const btn = document.getElementById('btn_send_followup'); btn.disabled = true; inp.value = '';
             currentAiChatHistory.push({ role: 'user', text: q }); renderAiChatHistory();
-            let contents = [{ role: 'user', parts: [{ text: `تحلیل قبلی برای ${s.firstName} ${s.lName}:\n${s.aiAnalysis||'ندارد'}` }] }, { role: 'model', parts: [{ text: 'بله، بپرسید.' }] }];
-            currentAiChatHistory.forEach(m => contents.push({ role: m.role==='user'?'user':'model', parts: [{ text: m.text }] }));
+            const turns = [{ role: 'user', text: `تحلیل قبلی برای ${s.firstName} ${s.lName}:\n${s.aiAnalysis||'ندارد'}` }, { role: 'model', text: 'بله، بپرسید.' }];
+            currentAiChatHistory.forEach(m => turns.push({ role: m.role==='user'?'user':'model', text: m.text }));
             try {
-                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ contents }) });
-                const data = await resp.json(); if(data.error) throw new Error(data.error.message);
-                const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'خطا';
+                const reply = (await callGeminiUnified(turns)) || 'خطا';
                 currentAiChatHistory.push({ role: 'model', text: reply }); s.aiChatHistory = JSON.parse(JSON.stringify(currentAiChatHistory)); s.updatedAt = Date.now(); saveStudents(); renderAiChatHistory();
             } catch(e) { showCustomAlert('خطا', e.message, 'error'); } finally { btn.disabled = false; }
         }
@@ -3240,13 +3557,6 @@ ${allProfilesSummary}`;
             const s = students.find(x => x.id === currentStudentId);
             if (!s) return;
 
-            const apiKey = (document.getElementById('geminiApiKey')?.value || localStorage.getItem('cultural_gemini_api_key') || '').trim();
-            if (!apiKey) {
-                const fallbackTxt = buildFallbackProfileSummary(s);
-                await copyTextToClipboardHelper(fallbackTxt, 'کپی شد', 'خلاصه پروفایل کپی شد (برای خلاصه‌سازی هوشمندتر، کلید API را وارد کنید).');
-                return;
-            }
-
             const btn = document.getElementById('btn_copy_profile_summary');
             const origHtml = btn ? btn.innerHTML : '';
             if (btn) {
@@ -3313,14 +3623,7 @@ ${allProfilesSummary}`;
 ${rawProfileData}`;
 
             try {
-                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-                });
-                const data = await resp.json();
-                if (data.error) throw new Error(data.error.message || 'خطای API');
-                const aiSummary = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+                const aiSummary = (await callGeminiUnified(prompt)).trim();
                 if (!aiSummary) throw new Error('پاسخ خالی دریافت شد');
 
                 await copyTextToClipboardHelper(aiSummary, 'خلاصه هوشمند کپی شد', 'چکیده جامع و کاربردی پروفایل توسط هوش مصنوعی تولید و در کلیپ‌بورد کپی شد.');

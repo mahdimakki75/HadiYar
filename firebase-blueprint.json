@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "BackupMeta": {
+      "title": "Cloud Backup Metadata",
+      "description": "Metadata and summary statistics for the user's encrypted/compressed cultural organization backup.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the backup owner."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email associated with the backup."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonically increasing backup revision number."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of ordered compressed payload chunks."
+        },
+        "totalBytes": {
+          "type": "integer",
+          "description": "Total uncompressed JSON payload size in bytes."
+        },
+        "studentCount": {
+          "type": "integer",
+          "description": "Number of member profiles in the backup."
+        },
+        "sessionCount": {
+          "type": "integer",
+          "description": "Number of attendance sessions in the backup."
+        },
+        "activityCount": {
+          "type": "integer",
+          "description": "Number of scoring activities in the backup."
+        },
+        "payloadHash": {
+          "type": "string",
+          "description": "SHA-256 digest of the canonical payload used to avoid redundant uploads."
+        },
+        "clientUpdatedAtMs": {
+          "type": "integer",
+          "description": "Client modification timestamp in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp submitted via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp submitted via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "revision",
+        "chunkCount",
+        "totalBytes",
+        "studentCount",
+        "sessionCount",
+        "activityCount",
+        "payloadHash",
+        "clientUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BackupChunk": {
+      "title": "Cloud Backup Chunk",
+      "description": "GZIP+Base64 encoded slice of the user's backup snapshot sized safely under Firestore document limits.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the chunk owner."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Backup revision number this chunk belongs to."
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based ordered chunk index."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Total chunk count for the revision."
+        },
+        "chunkData": {
+          "type": "string",
+          "description": "Base64-encoded slice of the GZIP-compressed backup snapshot."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp submitted via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp submitted via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "revision",
+        "chunkIndex",
+        "chunkCount",
+        "chunkData",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/backup_meta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/BackupMeta"
+      },
+      "description": "Per-user cloud backup manifest metadata for the authenticated Google account."
+    },
+    "/users/{userId}/backup_chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/BackupChunk"
+      },
+      "description": "Per-user ordered compressed backup chunks owned by the authenticated Google account."
+    }
+  }
+}

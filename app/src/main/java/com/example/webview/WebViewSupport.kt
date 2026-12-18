@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import android.webkit.WebResourceResponse
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 
@@ -21,6 +22,53 @@ object WebViewSupport {
 
   const val LOCAL_APP_HOST = "appassets.androidplatform.net"
   const val LOCAL_APP_URL = "https://$LOCAL_APP_HOST/assets/index.html"
+
+  fun resolveAssetMimeType(assetPath: String): Pair<String, String?> {
+    val ext = assetPath.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+      "html", "htm" -> "text/html" to "UTF-8"
+      "js", "mjs" -> "application/javascript" to "UTF-8"
+      "css" -> "text/css" to "UTF-8"
+      "json" -> "application/json" to "UTF-8"
+      "svg" -> "image/svg+xml" to "UTF-8"
+      "woff2" -> "font/woff2" to null
+      "woff" -> "font/woff" to null
+      "ttf" -> "font/ttf" to null
+      "otf" -> "font/otf" to null
+      "png" -> "image/png" to null
+      "jpg", "jpeg" -> "image/jpeg" to null
+      "webp" -> "image/webp" to null
+      "gif" -> "image/gif" to null
+      else -> "application/octet-stream" to null
+    }
+  }
+
+  fun openLocalAssetResponse(context: Context, rawPath: String?): WebResourceResponse? {
+    val cleaned =
+      rawPath
+        ?.substringBefore('?')
+        ?.substringBefore('#')
+        ?.removePrefix("/assets/")
+        ?.trimStart('/')
+        ?: return null
+
+    if (cleaned.isBlank() || cleaned.contains("..")) return null
+
+    return try {
+      val stream = context.assets.open(cleaned)
+      val (mime, encoding) = resolveAssetMimeType(cleaned)
+      WebResourceResponse(
+        mime,
+        encoding,
+        200,
+        "OK",
+        mapOf("Cache-Control" to "public, max-age=31536000"),
+        stream,
+      )
+    } catch (_: Exception) {
+      null
+    }
+  }
 
   /**
    * Parses a `data:` URI (both URL-encoded and `;base64,` payloads) into MIME type + raw bytes.
